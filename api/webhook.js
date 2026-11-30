@@ -6,7 +6,7 @@ function parseDonationContent(rawContent) {
     return { donorName: "Một người ẩn danh", message: "" };
   }
 
-  // Trường hợp 1: Có ký tự "|" (TEN | LOI NHAN)
+  // Trường hợp 1: Vẫn giữ ký tự "|" (TEN | LOI NHAN)
   if (content.includes("|")) {
     const parts = content.split("|");
     const namePart = (parts[0] || "").trim();
@@ -17,16 +17,32 @@ function parseDonationContent(rawContent) {
     };
   }
 
-  // Trường hợp 2: Nội dung ngân hàng kiểu MBVCB.<...>.<mã>.<nội dung>.CT tu <...>
-  // Cắt bỏ đuôi ".CT tu ..." hoặc "CT tu ..." nếu có
+  // Trường hợp 2: Ngân hàng xóa dấu "|" và gắn mã giao dịch / đuôi ".CT tu ..."
   let cleaned = content.replace(/\.?\s*CT\s+tu\b.*$/i, "").trim();
-
-  // Cắt bỏ tiền tố ngân hàng + mã giao dịch dạng MBVCB.12345.6789. hoặc FT12345 
   cleaned = cleaned.replace(/^(?:[A-Z0-9]+\.){2,}/, "").trim();
+
+  if (!cleaned) {
+    return { donorName: "Một người ẩn danh", message: content };
+  }
+
+  // Tách từ đầu tiên làm tên người gửi (vd: "Vinh Test thu donate lan 13" -> "Vinh")
+  const spaceIndex = cleaned.indexOf(" ");
+  if (spaceIndex > 0) {
+    const possibleName = cleaned.slice(0, spaceIndex).trim();
+    const restMessage = cleaned.slice(spaceIndex + 1).trim();
+
+    // Chỉ lấy từ đầu làm tên nếu không phải từ khóa kỹ thuật/mã số thuần
+    if (possibleName.length >= 2 && !/^(MBVCB|VCB|FT|GD|CT|ND)$/i.test(possibleName)) {
+      return {
+        donorName: possibleName,
+        message: restMessage
+      };
+    }
+  }
 
   return {
     donorName: "Một người ẩn danh",
-    message: cleaned || content
+    message: cleaned
   };
 }
 
