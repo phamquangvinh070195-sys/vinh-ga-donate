@@ -1,5 +1,35 @@
 const axios = require("axios");
 
+function parseDonationContent(rawContent) {
+  const content = String(rawContent || "").trim();
+  if (!content) {
+    return { donorName: "Một người ẩn danh", message: "" };
+  }
+
+  // Trường hợp 1: Có ký tự "|" (TEN | LOI NHAN)
+  if (content.includes("|")) {
+    const parts = content.split("|");
+    const namePart = (parts[0] || "").trim();
+    const msgPart = parts.slice(1).join("|").trim();
+    return {
+      donorName: namePart || "Một người ẩn danh",
+      message: msgPart || content
+    };
+  }
+
+  // Trường hợp 2: Nội dung ngân hàng kiểu MBVCB.<...>.<mã>.<nội dung>.CT tu <...>
+  // Cắt bỏ đuôi ".CT tu ..." hoặc "CT tu ..." nếu có
+  let cleaned = content.replace(/\.?\s*CT\s+tu\b.*$/i, "").trim();
+
+  // Cắt bỏ tiền tố ngân hàng + mã giao dịch dạng MBVCB.12345.6789. hoặc FT12345 
+  cleaned = cleaned.replace(/^(?:[A-Z0-9]+\.){2,}/, "").trim();
+
+  return {
+    donorName: "Một người ẩn danh",
+    message: cleaned || content
+  };
+}
+
 module.exports = async (req, res) => {
   // Chỉ nhận dữ liệu gửi tới bằng phương thức POST từ SePay
   if (req.method !== "POST") {
@@ -11,7 +41,7 @@ module.exports = async (req, res) => {
 
     // SePay thường gửi tiền vào qua trường transferAmount (hoặc amount tùy phiên bản)
     const amount = Number(body.transferAmount ?? body.amount ?? 0);
-    const content = String(body.content ?? body.description ?? "").trim();
+    const rawContent = String(body.content ?? body.description ?? "").trim();
     const gateway = String(body.gateway ?? body.bankName ?? "").trim();
     const transactionId = String(body.id ?? body.referenceCode ?? Date.now());
 
@@ -20,17 +50,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, ignored: "Non-incoming transaction" });
     }
 
-    // Tách tên người gửi & lời nhắn từ nội dung chuyển khoản (nếu viewer gõ theo cú pháp TEN | LOI NHAN)
-    let donorName = "Một người ẩn danh";
-    let message = content;
-
-    if (content.includes("|")) {
-      const parts = content.split("|");
-      donorName = (parts[0] || "Một người ẩn danh").trim();
-      message = parts.slice(1).join("|").trim();
-    } else if (content.length > 0) {
-      message = content;
-    }
+    const { donorName, message } = parseDonationContent(rawContent);
 
     const dbUrl = process.env.FIREBASE_DB_URL;
     const dbSecret = process.env.FIREBASE_DB_SECRET;
